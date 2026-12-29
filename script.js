@@ -76,13 +76,6 @@
   // Pausa se a pessoa rolar para longe
   new IntersectionObserver(([i]) => { if (!i.isIntersecting) retratos.querySelector('video')?.pause(); }).observe(retratos);
 
-  // Menu no celular
-  const menu = $('menu'), nav = $('nav');
-  const abrir = sim => { nav.classList.toggle('aberto', sim); menu.setAttribute('aria-expanded', sim); menu.textContent = sim ? 'Fechar' : 'Menu'; };
-  menu.addEventListener('click', () => abrir(!nav.classList.contains('aberto')));
-  nav.addEventListener('click', () => abrir(false));
-  addEventListener('keydown', e => { if (e.key === 'Escape') abrir(false); });
-
   // Topo: descobre a seção que está atrás dele e troca as cores
   const topo = document.querySelector('header'), partes = [['branco', $('tratamentos')], ['ouro', $('sinais')], ['fim', $('contato')]];
   const corDoTopo = () => {
