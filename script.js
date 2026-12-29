@@ -88,11 +88,9 @@
   const corDoTopo = () => {
     const y = topo.offsetTop + topo.offsetHeight / 2;
     const achou = partes.find(([, s]) => { const r = s.getBoundingClientRect(); return r.top <= y && r.bottom > y; });
-    topo.dataset.cor = achou ? achou[0] : 'escuro';
+    const cor = achou ? achou[0] : 'escuro';
+    if (topo.dataset.cor !== cor) topo.dataset.cor = cor;
   };
-  addEventListener('scroll', corDoTopo, { passive: true });
-  addEventListener('resize', corDoTopo);
-  corDoTopo();
 
   // ---------- Cena ligada à rolagem ----------
   const TOTAL = 120;                      // quadros do vídeo (a versão de celular usa um a cada dois)
@@ -102,16 +100,26 @@
   const canvas = $('cena'), ctx = canvas.getContext('2d', { alpha: false });
   const historia = document.querySelector('.historia'), contato = document.querySelector('.contato');
   const passos = [...document.querySelectorAll('.passo')], botoes = [...$('fases').children];
-  const emPe = matchMedia('(max-aspect-ratio:1/1)');
+  const emPe = matchMedia('(max-aspect-ratio:1/1)'), toque = matchMedia('(pointer:coarse)').matches;
+  const palco = document.querySelector('.palco');
   let quadros = [], L = 0, A = 0, atual = 0, alvo = 0, desenhado = -1, rodando = false, carga = 0;
+  let posAntes = -1, sombraAntes = -1, eraCena, rolou = true;
 
   // Carrega o primeiro quadro, depois alguns espalhados e por fim o resto: a cena responde antes de tudo chegar
   const carregar = async () => {
     const vez = ++carga, pe = emPe.matches, n = pe ? TOTAL / 2 : TOTAL, lista = [];
+    quadros.forEach(q => q.close?.());
     quadros = new Array(n); desenhado = -1;
     const pegar = i => new Promise(ok => {
       const img = new Image();
-      img.onload = () => { if (vez === carga) { quadros[i] = img; desenhado = -1; rodar(); } ok(); };
+      img.onload = async () => {
+        let pronta = img;
+        // No celular o quadro já fica descompactado e no tamanho de uso: desenhar durante a rolagem sai quase de graça
+        if (pe) try { pronta = await createImageBitmap(img, { resizeWidth: 608, resizeHeight: 576, resizeQuality: 'high' }); } catch { /* segue com a imagem comum */ }
+        if (vez === carga) { quadros[i] = pronta; if (i === 0 || Math.abs(i - atual / (TOTAL - 1) * (n - 1)) < 8) { desenhado = -1; rodar(); } }
+        else pronta.close?.();
+        ok();
+      };
       img.onerror = ok;
       img.src = `img/cena/${pe ? 'm' : 'd'}${String(i).padStart(3, '0')}.webp`;
     });
@@ -177,9 +185,9 @@
     const chave = quadros.indexOf(img);
     if (chave === desenhado) return;
     desenhado = chave;
-    const w = img.naturalWidth, h = img.naturalHeight;
+    const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
     if (emPe.matches) {
-      const e = Math.max(L / w, Math.min(L / 660, A * .57 / h)), alt = h * e, y = A - alt;
+      const e = Math.max(L / w, Math.min(L * 1.152 / w, A * .57 / h)), alt = h * e, y = A - alt;
       ctx.fillStyle = '#03201f'; ctx.fillRect(0, 0, L, A);
       ctx.drawImage(img, (L - w * e) / 2, y, w * e, alt);
       const g = ctx.createLinearGradient(0, y - 1, 0, y + alt * .3);
@@ -195,19 +203,21 @@
   };
 
   const medir = () => {
-    const { clientWidth: w, clientHeight: h } = canvas.parentElement, d = Math.min(devicePixelRatio || 1, 1.5);
+    const { clientWidth: w, clientHeight: h } = canvas.parentElement, d = Math.min(devicePixelRatio || 1, toque ? 1.25 : 1.5);
     if (canvas.width === Math.round(w * d) && canvas.height === Math.round(h * d)) return;
     canvas.width = Math.round(w * d); canvas.height = Math.round(h * d);
     L = canvas.width; A = canvas.height; desenhado = -1;
   };
 
   // O giro desacelera perto de cada parada, para dar tempo de ler
-  const suave = t => t * t * t * (t * (t * 6 - 15) + 10);
+  const suave = toque ? t => t * t * (3 - 2 * t) : t => t * t * t * (t * (t * 6 - 15) + 10);
   const ler = () => {
-    const tela = innerHeight, r = historia.getBoundingClientRect(), c = contato.getBoundingClientRect();
+    // Altura fixa: não muda quando a barra de endereço do celular aparece ou some
+    const tela = anima ? palco.offsetHeight : innerHeight, r = historia.getBoundingClientRect(), c = contato.getBoundingClientRect();
     const pos = limite(-r.top / (r.height - tela)) * (PARADAS.length - 1);
     const naAbertura = c.top >= tela;
-    canvas.parentElement.style.setProperty('--topo', naAbertura ? limite(1 - pos * 2) : 0);
+    const sombra = naAbertura ? limite(1 - pos * 2) : 0;
+    if (sombra !== sombraAntes) canvas.parentElement.style.setProperty('--topo', sombraAntes = sombra);
     if (!naAbertura) {
       // No fim da página o dente desce de volta para a mão
       alvo = 44 * (1 - limite((tela - c.top) / Math.min(tela, c.height)));
@@ -215,10 +225,14 @@
       const s = Math.min(Math.floor(pos), PARADAS.length - 2);
       alvo = PARADAS[s] + (PARADAS[s + 1] - PARADAS[s]) * suave(pos - s);
     }
-    document.body.classList.toggle('na-cena', r.bottom > tela * .5);
-    if (!anima) return;
+    const naCena = r.bottom > tela * .5;
+    if (naCena !== eraCena) document.body.classList.toggle('na-cena', eraCena = naCena);
+    const fica = 1 - limite((tela - r.bottom) / tela / .09);   // ao sair da cena, o texto some antes de chegar ao menu
+    if (!anima || pos + fica === posAntes) return;
+    posAntes = pos + fica;
     passos.forEach((p, i) => {
-      const d = pos - i, o = i ? limite((.5 - Math.abs(d)) / .14) : limite((.26 - d) / .16);   // o título sai antes de o dente subir
+      const d = pos - i, o = i ? limite((.5 - Math.abs(d)) / .14) * fica : limite((.26 - d) / .16);   // o título sai antes de o dente subir
+      if (!o && !p.classList.contains('ativo')) return;
       p.classList.toggle('ativo', o > 0);
       p.style.opacity = o;
       p.style.transform = `translateY(${-d * 90}px)`;
@@ -234,16 +248,18 @@
 
   const rodar = () => { if (!rodando) { rodando = true; requestAnimationFrame(quadro); } };
   const quadro = () => {
+    // Lê a rolagem uma única vez por quadro da tela
+    if (rolou) { rolou = false; corDoTopo(); if (anima) ler(); }
     const falta = alvo - atual;
-    atual = Math.abs(falta) < .2 || Math.abs(falta) > 60 ? alvo : atual + falta * .16;
+    atual = Math.abs(falta) < .2 || Math.abs(falta) > 60 ? alvo : atual + falta * (toque ? .34 : .16);
     desenhar();
     if (atual === alvo) rodando = false; else requestAnimationFrame(quadro);
   };
 
   botoes.forEach((b, i) => b.addEventListener('click', () =>
-    scrollTo({ top: historia.offsetTop + (historia.offsetHeight - innerHeight) * (i + 1) / (PARADAS.length - 1) })));
-  if (anima) addEventListener('scroll', () => { ler(); rodar(); }, { passive: true });
-  addEventListener('resize', () => { medir(); ler(); rodar(); });
+    scrollTo({ top: historia.offsetTop + (historia.offsetHeight - palco.offsetHeight) * (i + 1) / (PARADAS.length - 1) })));
+  addEventListener('scroll', () => { rolou = true; rodar(); }, { passive: true });
+  addEventListener('resize', () => { medir(); ler(); rolou = true; rodar(); });
   emPe.addEventListener('change', carregar);
-  medir(); ler(); carregar();
+  medir(); ler(); corDoTopo(); carregar();
 }

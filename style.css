@@ -73,12 +73,13 @@ nav a:hover{background:var(--toque)}
 .etiqueta:hover{background:var(--ouro);color:var(--tinta)}
 .fases{display:none}
 .anima .historia{height:560vh;height:560svh}
-.anima .palco{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden}
-.anima .passo{position:absolute;inset:0;visibility:hidden;opacity:0}
+/* O palco usa a altura com a barra de endereço escondida (lvh); textos e linha do tempo, a altura com ela visível (svh) */
+.anima .palco{position:sticky;top:0;height:100vh;height:100lvh;overflow:hidden}
+.anima .passo{position:absolute;inset:0 0 auto;height:100vh;height:100svh;visibility:hidden;opacity:0;will-change:transform,opacity}
 .anima .passo.ativo{visibility:visible;opacity:1}
 /* Linha do tempo: transparente, preenche com a rolagem e revela cada fase quando ela chega */
-.anima .palco::after{content:"";position:absolute;inset:auto 0 0;height:150px;background:linear-gradient(#021a1900,#021a19d9);pointer-events:none}
-.anima .fases{position:absolute;z-index:1;left:50%;bottom:22px;transform:translateX(-50%);display:flex;gap:10px;width:min(680px,84vw)}
+.anima .palco::after{content:"";position:absolute;inset:calc(100vh - 150px) 0 0;top:calc(100svh - 150px);background:linear-gradient(#021a1900,#021a19d9 150px);pointer-events:none}
+.anima .fases{position:absolute;z-index:1;left:50%;top:calc(100vh - 70px);top:calc(100svh - 70px);transform:translateX(-50%);display:flex;gap:10px;width:min(680px,84vw)}
 .fases button{display:grid;align-content:start;position:relative;flex:1;min-height:48px;padding:16px 0 0;border:0;background:none;color:#fff;font:500 14px/1.3 "Poppins",sans-serif;text-align:left;white-space:nowrap;cursor:pointer}
 .fases button::before,.fases i{content:"";position:absolute;left:0;right:0;top:4px;height:2px;border-radius:2px;background:#ffffff40}
 .fases i{background:var(--ouro);transform:scaleX(var(--v,0));transform-origin:0 50%}
@@ -228,6 +229,8 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 32px;pa
   footer{padding-right:90px}
   .na-cena .flutua,.na-conversa .flutua{opacity:0;pointer-events:none}
 }
+/* No toque a história é mais curta: cada deslizada do dedo leva a uma fase */
+@media(pointer:coarse){.anima .historia{height:340vh;height:340svh}}
 /* Telas em pé: texto em cima, mão embaixo */
 @media(max-aspect-ratio:1/1){
   .fundo{background-image:url(img/cena/m000.webp);background-size:auto 60%;background-position:50% 100%;background-repeat:no-repeat}
@@ -251,7 +254,7 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 32px;pa
   dd{font-size:15px}
 }
 @media(max-width:640px){
-  .anima .fases{left:20px;right:20px;width:auto;transform:none;bottom:14px;gap:7px}
+  .anima .fases{left:20px;right:20px;width:auto;transform:none;top:calc(100vh - 62px);top:calc(100svh - 62px);gap:7px}
   .fases button{font-size:13px;letter-spacing:-.02em}
   .fases button:not(.on) span{opacity:0}
   .fases button:last-child span{position:absolute;right:0;top:16px}
